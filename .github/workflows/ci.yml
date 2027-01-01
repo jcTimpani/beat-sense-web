@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test BPM dial math
+        run: node --test tests/bpm-dial.test.mjs
+
       - name: Run ESLint
         run: npm run lint
 
