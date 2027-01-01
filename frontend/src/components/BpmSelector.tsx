@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
-import { clampBpm, integrateDial, shortestAngleDelta } from "../lib/bpm-dial";
+import { clampBpm, DEGREES_PER_BPM, DIAL_TICKS, dialRotation, integrateDial, shortestAngleDelta } from "../lib/bpm-dial";
 import styles from "./BpmSelector.module.css";
 
 export interface BpmSelectorProps {
@@ -37,6 +37,7 @@ export function BpmSelector({ value, onChange, min = 30, max = 300 }: BpmSelecto
   const [dragging, setDragging] = useState(false);
   const [entry, setEntry] = useState<string | null>(null);
   const helpId = useId();
+  const rangeProgress = max > min ? ((value - min) / (max - min)) * 100 : 0;
 
   useEffect(() => {
     current.current = value;
@@ -93,7 +94,7 @@ export function BpmSelector({ value, onChange, min = 30, max = 300 }: BpmSelecto
       const speed = Math.abs(delta) / elapsed;
       const multiplier = speed > 1.2 ? 1.8 : speed > 0.6 ? 1.3 : 1;
       const next = integrateDial(current.current, active.carry,
-        delta * multiplier, 5, min, max);
+        delta * multiplier, DEGREES_PER_BPM, min, max);
       active.carry = next.carry;
       change(next.value);
     } else {
@@ -141,11 +142,10 @@ export function BpmSelector({ value, onChange, min = 30, max = 300 }: BpmSelecto
   return (
     <div className={styles.selector}>
       <div className={styles.dialFrame}>
-        <div className={styles.index} aria-hidden="true" />
         <div
           ref={dialRef}
           className={`${styles.dial} ${dragging ? styles.dragging : ""}`}
-          style={{ "--rotation": `${(value - min) * 5}deg` } as CSSProperties}
+          style={{ "--rotation": `${dialRotation(value)}deg` } as CSSProperties}
           role="slider"
           tabIndex={0}
           aria-label="Tempo"
@@ -161,14 +161,19 @@ export function BpmSelector({ value, onChange, min = 30, max = 300 }: BpmSelecto
           onLostPointerCapture={endDrag}
           onKeyDown={handleKey}
         >
+          <div className={styles.ticks} aria-hidden="true">
+            {DIAL_TICKS.map(({ angle, major }) => (
+              <i key={angle}
+                className={`${styles.tick} ${major ? styles.majorTick : ""}`}
+                style={{ "--tick-rotation": `${angle}deg` } as CSSProperties}
+              />
+            ))}
+          </div>
           <div className={styles.rotor} aria-hidden="true">
-            <div className={styles.ticks} />
             <div className={styles.positionMarker} />
           </div>
-          <div className={styles.innerPlate} aria-hidden="true" />
         </div>
         <div className={styles.readout}>
-          <label className={styles.readoutLabel} htmlFor={`${helpId}-input`}>TEMPO</label>
           <input
             id={`${helpId}-input`}
             className={styles.bpmInput}
@@ -176,6 +181,7 @@ export function BpmSelector({ value, onChange, min = 30, max = 300 }: BpmSelecto
             inputMode="numeric"
             autoComplete="off"
             aria-label="Enter tempo in beats per minute"
+            title="Enter a tempo"
             value={entry ?? String(value)}
             onFocus={(event) => {
               cancelEntry.current = false;
@@ -200,11 +206,29 @@ export function BpmSelector({ value, onChange, min = 30, max = 300 }: BpmSelecto
       <div className={styles.adjustments}>
         <button className={styles.step} type="button" aria-label="Decrease tempo by 1 BPM"
           disabled={value <= min} onClick={() => change(current.current - 1)}>−</button>
-        <div className={styles.range}><span>{min}</span><span className={styles.rangeLine} /><span>{max}</span></div>
+        <div className={styles.range}>
+          <span aria-hidden="true">{min}</span>
+          <input
+            className={styles.rangeSlider}
+            type="range"
+            min={min}
+            max={max}
+            step={1}
+            value={value}
+            aria-label="Tempo range"
+            aria-valuetext={`${value} beats per minute`}
+            style={{ "--range-progress": `${rangeProgress}%` } as CSSProperties}
+            onChange={(event) => change(event.currentTarget.valueAsNumber)}
+          />
+          <span aria-hidden="true">{max}</span>
+        </div>
         <button className={styles.step} type="button" aria-label="Increase tempo by 1 BPM"
           disabled={value >= max} onClick={() => change(current.current + 1)}>+</button>
       </div>
-      <p className={styles.help} id={helpId}>Drag to spin · scroll · arrow keys</p>
+      <p className={styles.help} id={helpId}>
+        <span className={styles.desktopHelp}>Drag to spin · scroll · arrow keys · click BPM to edit</span>
+        <span className={styles.touchHelp}>Drag to spin · tap BPM to edit</span>
+      </p>
     </div>
   );
 }
@@ -218,15 +242,14 @@ export function TempoSelectorDemo() {
           <span className={styles.brandMark} aria-hidden="true"><i /><i /><i /></span>
           <span>beat<span className={styles.brandAccent}>sense</span></span>
         </div>
-        <span className={styles.topLabel}>Tempo selector</span>
       </div>
       <section className={styles.panel}>
         <div className={styles.heading}>
-          <h1>Find your tempo.</h1>
-          <p>Spin the dial to select a BPM.</p>
+          <h1>Tempo selector</h1>
         </div>
         <BpmSelector value={bpm} onChange={setBpm} />
         <button className={styles.reset} type="button" onClick={() => setBpm(120)} disabled={bpm === 120}>
+          <span className={styles.resetIcon} aria-hidden="true">↺</span>
           Reset to 120 BPM
         </button>
       </section>
